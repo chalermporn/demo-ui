@@ -1,5 +1,5 @@
 {
-  "name": "fikri-store-returns-ui",
+  "name": "demo-ui",
   "version": "1.0.0",
   "description": "Static HTML/CSS/TypeScript clone of the Fikri Store Return & Refund dashboard UI.",
   "private": true,
