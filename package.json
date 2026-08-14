@@ -1,0 +1,19 @@
+{
+  "name": "fikri-store-returns-ui",
+  "version": "1.0.0",
+  "description": "Static HTML/CSS/TypeScript clone of the Fikri Store Return & Refund dashboard UI.",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "test": "npx esbuild src/main.ts --bundle --format=iife --outfile=test/bundle.js && node test/smoke.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^30.0.1",
+    "typescript": "^7.0.2"
+  }
+}
