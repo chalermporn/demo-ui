@@ -33,28 +33,39 @@ something, exactly like the finished product should behave.
 
 ## Running it
 
-No build step is required to just *view* it — `dist/main.js` is already
-compiled and committed. Open `index.html` in a browser (or serve the folder,
-e.g. `npx serve .`), and click around.
+Powered by [Bun](https://bun.sh) — package manager, build tool and test runner
+in one. No build step is required to just *view* it: `dist/main.js` is already
+compiled and committed.
+
+```bash
+bun install
+bun run serve       # http://localhost:3000
+```
+
+Serving matters: `index.html` loads `dist/main.js` as an ES module, and browsers
+block module scripts over `file://`, so opening the file directly shows an empty
+table.
 
 If you want to edit the TypeScript source in `src/` and rebuild:
 
 ```bash
-npm install
-npm run build      # compiles src/*.ts -> dist/*.js
-npm run watch       # or: recompile on every save
+bun run build       # transpiles src/*.ts -> dist/*.js
+bun run watch       # or: rebuild on every save
+bun run typecheck   # tsc --noEmit (Bun itself does not typecheck)
 ```
 
 ## Project structure
 
-```
-index.html          Page shell (sidebar, topbar, table) — modals are injected by JS
+```text
+index.html           Page shell (sidebar, topbar, table) — modals are injected by JS
 css/styles.css       All styling (design tokens at the top of the file)
 src/types.ts         Shared TypeScript types
 src/data.ts          Mock return-request data (based on the reference video)
 src/main.ts          All interactivity: rendering, modals, panels, state
-dist/                Compiled JS (what index.html actually loads)
-test/smoke.mjs        A headless jsdom smoke test exercising the main flows
+dist/                Transpiled JS (what index.html actually loads)
+build.ts             Bun transpile step (src/*.ts -> dist/*.js), with --watch
+serve.ts             Zero-dependency static server (Bun.serve)
+test/smoke.test.ts   happy-dom smoke test exercising the main flows
 ```
 
 ## Notes / scope
@@ -67,6 +78,10 @@ Swap in real data/API calls in `src/main.ts` when you're ready to wire it up.
 To re-run the smoke test (requires devDependencies):
 
 ```bash
-npm install
-npm test
+bun install
+bun test
 ```
+
+The test imports `src/main.ts` straight into a happy-dom document, so it always
+exercises the current source. Its 14 steps are sequential and share state — they
+must run in order.

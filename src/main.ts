@@ -317,6 +317,47 @@ function closeFloatingMenus() {
   document.querySelectorAll(".row-menu, .dropdown-menu").forEach((m) => m.remove());
 }
 document.addEventListener("click", closeFloatingMenus);
+// Floating menus are `position: fixed` at coordinates measured once, so they
+// detach from their anchor as soon as the viewport moves — dismiss them on
+// resize/orientation change and on any scroll outside the menu itself.
+window.addEventListener("resize", closeFloatingMenus);
+window.addEventListener(
+  "scroll",
+  (e) => {
+    if ((e.target as HTMLElement)?.closest?.(".row-menu, .dropdown-menu")) return;
+    closeFloatingMenus();
+  },
+  true
+);
+
+/**
+ * Position an already-appended floating menu under `anchor`, clamped to stay
+ * inside the viewport. Without the clamp a menu anchored near the right edge
+ * (or near the bottom on a short/mobile viewport) renders half off-screen.
+ * `align: "right"` lines the menu's right edge up with the anchor's.
+ */
+function placeFloating(menu: HTMLElement, anchor: HTMLElement, align: "left" | "right" = "left") {
+  const PAD = 8;
+  const rect = anchor.getBoundingClientRect();
+  menu.style.position = "fixed";
+  menu.style.maxWidth = `${Math.max(160, window.innerWidth - PAD * 2)}px`;
+
+  // offsetWidth/Height are 0 under jsdom; fall back to the CSS min-width.
+  const mw = menu.offsetWidth || 190;
+  const mh = menu.offsetHeight || 0;
+
+  let left = align === "right" ? rect.right - mw : rect.left;
+  left = Math.min(Math.max(PAD, left), Math.max(PAD, window.innerWidth - mw - PAD));
+
+  // Flip above the anchor when there isn't room below.
+  let top = rect.bottom + 6;
+  if (mh && top + mh > window.innerHeight - PAD) {
+    top = Math.max(PAD, rect.top - mh - 6);
+  }
+
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+}
 
 function openRowMenu(anchor: HTMLElement, id: string) {
   closeFloatingMenus();
@@ -332,10 +373,7 @@ function openRowMenu(anchor: HTMLElement, id: string) {
   `
   );
   document.body.appendChild(menu);
-  const rect = anchor.getBoundingClientRect();
-  menu.style.position = "fixed";
-  menu.style.top = `${rect.bottom + 4}px`;
-  menu.style.left = `${Math.max(8, rect.right - 180)}px`;
+  placeFloating(menu, anchor, "right");
   menu.addEventListener("click", (e) => {
     e.stopPropagation();
     const act = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-act]")?.dataset.act;
@@ -1060,10 +1098,7 @@ function renderShippingChipLabel() {
   );
   menu.setAttribute("data-shipping-menu", "1");
   document.body.appendChild(menu);
-  const rect = anchor.getBoundingClientRect();
-  menu.style.position = "fixed";
-  menu.style.top = `${rect.bottom + 6}px`;
-  menu.style.left = `${rect.left}px`;
+  placeFloating(menu, anchor);
 
   menu.addEventListener("click", (ev) => ev.stopPropagation());
   menu.addEventListener("change", (ev) => {
@@ -1090,10 +1125,7 @@ function renderShippingChipLabel() {
     options.map((o) => `<div class="dropdown-item" data-v="${o}">${o}</div>`).join("")
   );
   document.body.appendChild(menu);
-  const rect = anchor.getBoundingClientRect();
-  menu.style.position = "fixed";
-  menu.style.top = `${rect.bottom + 6}px`;
-  menu.style.left = `${rect.left}px`;
+  placeFloating(menu, anchor);
   menu.addEventListener("click", (ev) => {
     ev.stopPropagation();
     const v = (ev.target as HTMLElement).closest<HTMLElement>("[data-v]")?.dataset.v;

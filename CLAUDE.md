@@ -6,19 +6,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A framework-free, backend-free click-through prototype of a "Return & Refund" dashboard: plain `index.html` + `css/styles.css` + TypeScript compiled to ES modules in `dist/`. No bundler, no runtime dependencies. All state lives in memory in `src/data.ts` and resets on reload.
 
+### The build is deliberately not a bundle
+
+`build.ts` runs each `src/*.ts` through `Bun.Transpiler` one-file-in-one-file-out, so `dist/main.js` keeps its literal `import { returns } from "./data.js"` and the browser resolves it — that is the no-bundler premise. Two details there are load-bearing:
+
+- `trimUnusedImports: true` — without it the type-only `import { ReturnRequest } from "./types.js"` survives into the output and the browser throws *"does not provide an export named 'ReturnRequest'"*, because `types.ts` transpiles to nothing.
+- Files that transpile to empty output are skipped, which is why there is no `dist/types.js`.
+
+Bun does not typecheck. `bun run typecheck` (tsc) is the only thing that will catch a type error, so run it before calling a change done.
+
 ## Commands
 
+This is a **Bun** project — Bun is the package manager, the build tool, and the test runner. There is no npm/node step anywhere.
+
 ```bash
-npm install
-npm run build     # tsc: src/*.ts -> dist/*.js  (index.html loads dist/main.js)
-npm run watch     # tsc --watch
-npm test          # esbuild-bundles src/main.ts -> test/bundle.js, then runs test/smoke.mjs under jsdom
-npx serve .       # or just open index.html
+bun install
+bun run build      # build.ts: transpiles src/*.ts -> dist/*.js (index.html loads dist/main.js)
+bun run watch      # same, rebuilding on save
+bun test           # test/smoke.test.ts under happy-dom
+bun run typecheck  # tsc --noEmit — the ONLY thing tsc still does here
+bun run serve      # Bun.serve static server on :3000 (PORT= to change)
 ```
 
-There is no lint step and no test framework — `test/smoke.mjs` is a single hand-written jsdom script with an inline `assert()` helper. To run a "single test", comment out or early-`return` past the numbered steps in `run()`; the steps are sequential and stateful (step 9 depends on the approve in step 8), so you cannot reorder them freely.
+`index.html` loads `dist/main.js` as an ES module, and browsers block module scripts over `file://` — **opening index.html directly gives you a blank table**. Use `bun run serve`.
 
-**`dist/` is committed and is what the page actually loads.** `npm test` bundles from `src/` with esbuild and never touches `dist/`, so tests can pass green while the browser still runs stale code. Always `npm run build` after editing `src/`.
+There is no lint step. `bun test` runs 14 ordered `test()` blocks in one file; they are **sequential and stateful** (step 9 asserts the approve done in step 8), so filtering to one with `bun test -t "..."` will usually fail — that is expected, not a broken test.
+
+**`dist/` is committed and is what the page actually loads.** `bun test` imports `src/` directly and never touches `dist/`, so tests can pass green while the browser still runs stale code. Always `bun run build` after editing `src/`.
 
 ## Architecture
 
@@ -27,6 +41,12 @@ Three source files, one global scope. `src/main.ts` (~1100 lines) is intentional
 - `src/types.ts` — domain types. `ReturnRequest` is the single record type everything renders from.
 - `src/data.ts` — `returns: ReturnRequest[]` plus `findIndexById()`. Mutated in place by the approve/reject/refund flows; the UI then calls `renderTable()` to re-render.
 - `src/main.ts` — everything else, organized by `// ---` banner comments (overlay stack → toast → badges → table → row menu → return details → reject → compose/AI → file library → refund → filters → init).
+
+Supporting files at the root: `build.ts` (transpile + `--watch`), `serve.ts` (static server), `test/smoke.test.ts`.
+
+### How the test drives the app
+
+`test/smoke.test.ts` registers happy-dom globals, injects `index.html`'s markup (minus its `<script>`), then `await import`s `src/main.ts` — Bun runs the TypeScript directly, so the test exercises the exact source you edit with no build artifact in between. Because `main.ts` wires everything at module load, that import *is* the app starting up.
 
 ### The overlay stack (the one non-obvious subsystem)
 
@@ -48,6 +68,7 @@ Modal panels are appended to a deck inside `#overlayRoot`; the lightbox (`pushLi
 ### Conventions
 
 - DOM is built with the local `el(tag, className, html)` helper and template strings; interpolated data goes through `escapeHtml()`.
-- Elements are wired by `id` looked up with the `$()` helper, and the smoke test asserts against those same ids (`#rdApprove`, `#cmConfirm`, `#flSave`, `#rfConfirm`, `#shippingStatusChip`, …) plus class hooks (`.rd-modal`, `.cm-modal`, `.fl-modal`, `.rf-panel`, `.modal-host.host-active`). Renaming an id or modal class breaks the test — update `test/smoke.mjs` in the same change.
+- Elements are wired by `id` looked up with the `$()` helper, and the smoke test asserts against those same ids (`#rdApprove`, `#cmConfirm`, `#flSave`, `#rfConfirm`, `#shippingStatusChip`, …) plus class hooks (`.rd-modal`, `.cm-modal`, `.fl-modal`, `.rf-panel`, `.modal-host.host-active`). Renaming an id or modal class breaks the test — update `test/smoke.test.ts` in the same change.
 - All colors, radii, and shadows are CSS custom properties in the `:root` token block at the top of `css/styles.css`. Add tokens there rather than hard-coding hex values.
+- **Responsive:** breakpoints are 1180 / 980 / 720 / 480 at the bottom of `styles.css`. Overflowing rows (tabs, filter chips, the table) scroll inside their own container instead of being `display: none`d, so no control becomes unreachable on a phone. Note that `layoutStack()` writes `opacity` as an *inline* style, so any media query trying to hide a stacked panel needs `!important` to win.
 - Async feels (skeleton loading, AI "Generate" spinner) are deliberate `setTimeout` fakes, not real I/O.
